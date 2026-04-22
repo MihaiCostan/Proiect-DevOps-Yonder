@@ -1,0 +1,59 @@
+---
+- name: Deploy Playbook
+  hosts : all
+  become: yes
+  vars:
+    user: "{{ lookup('env', 'TOKEN_USERNAME') }}"
+    password: "{{ lookup('env', 'TOKEN_KEY') }}"
+    registry_url: "{{ lookup('env', 'CI_REGISTRY') }}"
+    image: "{{ lookup('env', 'CI_REGISTRY_IMAGE') }}"
+    tag: "{{ lookup('env', 'CI_COMMIT_SHORT_SHA') }}"
+    container_name: "springboot"
+
+  tasks:
+    - name: Ensure compatible requests version on target host
+      pip:
+        name: requests
+        version: "2.31.0"
+        state: present
+
+    - name: Log into Gitlab Container Registry
+      docker_login:
+        registry: "{{ registry_url }}"
+        username: "{{ user }}"
+        password: "{{ password }}"
+
+    - name: Pull Docker image
+      docker_image:
+        name: "{{ image }}"
+        tag: "{{ tag }}"
+        source: pull
+
+    - name: Stop and remove existing container
+      docker_container:
+        name: "{{ container_name }}"
+        state: absent
+        force_kill: yes
+      ignore_errors: yes
+
+    - name: Remove old image (CERINTA PAS 19)
+      docker_image:
+        name: "{{ image }}"
+        tag: "{{ tag }}"
+        state: absent
+        force_absent: yes
+      ignore_errors: yes
+
+    - name: Deploy Docker container
+      docker_container:
+        name: "{{ container_name }}"
+        image: "{{ image }}:{{ tag }}"
+        state: started
+        published_ports:
+          - "8080:8080" # IMPORTANT: Altfel nu poți accesa aplicația!
+
+    - name: Logout from Gitlab Container Registry
+      docker_login:
+        state: absent
+
+
